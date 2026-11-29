@@ -312,6 +312,21 @@
 @media(max-height:690px){.vortex-heading{top:14px}.vortex-heading>.gothic{font-size:21px}.vortex-dialogue{top:53px;right:8%}.vortex-quote{margin-bottom:12px}.vortex-zh{font-size:17px;line-height:1.55}.vortex-en{font-size:14px;line-height:1.2;margin-top:4px}.vortex-trigger-past{top:72%}.vortex-trigger-redeem{top:82%}.vortex-invitation{bottom:17px;font-size:14px}.vortex-motion{bottom:6px}}
 @media(prefers-reduced-motion:reduce){.vortex-point::after{animation:none}}
 
+/* A faint damaged-film signal. Only decorative copies move; reading stays still. */
+.signal-noise{position:absolute;inset:0;z-index:7;overflow:hidden;pointer-events:none;contain:strict;background:repeating-linear-gradient(0deg,transparent 0 3px,#e9b6ad08 3px 4px);opacity:.65}
+.signal-noise::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 46%,#c67c8e0a 49%,#e9d5cc16 50%,transparent 51%);transform:translateY(-110%);animation:signal-scan 27s linear infinite}
+.signal-noise::after{content:"";position:absolute;left:-3px;right:-3px;top:var(--signal-y,36%);height:2px;background:linear-gradient(90deg,transparent 5%,#9a384b90 12% 25%,transparent 25% 42%,#d8b3a382 42% 67%,transparent 67% 79%,#52706a70 79% 91%,transparent 91%);box-shadow:0 8px 0 #ab4c641d,0 -3px 0 #cdb2a611;opacity:0}
+.touch-copy,.english-line,.dream-heading,.vortex-heading>.gothic{position:relative}
+.signal-fragment{position:absolute;inset:0;display:block;pointer-events:none;user-select:none;color:#ef8c9d;text-shadow:-2px 0 #648a7c88;opacity:0;clip-path:inset(22% 0 66%);font:inherit;line-height:inherit;letter-spacing:inherit;white-space:inherit}
+.signal-active .signal-fragment{animation:signal-split .72s ease-out both}
+.signal-active .signal-noise::after{animation:signal-tear .72s ease-out both}
+.signal-quiet .signal-noise,.motion-off .signal-noise{display:none}
+.signal-quiet .signal-fragment,.motion-off .signal-fragment{display:none}
+@keyframes signal-scan{from{transform:translateY(-110%)}to{transform:translateY(110%)}}
+@keyframes signal-split{0%,100%{opacity:0;transform:translateX(0)}12%{opacity:.42;transform:translateX(2px);clip-path:inset(22% 0 66%)}38%{opacity:.24;transform:translateX(-1px);clip-path:inset(59% 0 28%)}64%{opacity:.12;transform:translateX(1px);clip-path:inset(64% 0 23%)}82%{opacity:0;transform:translateX(0)}}
+@keyframes signal-tear{0%,100%{opacity:0;transform:translateX(0)}15%{opacity:.4;transform:translateX(2px)}44%{opacity:.2;transform:translateX(-2px)}74%{opacity:.08;transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.signal-noise,.signal-fragment{display:none!important}}
+
 </style>
   
 </head>
@@ -532,6 +547,7 @@
     <button class="music-notice" id="musicRetryNotice" type="button" hidden></button>
     <div class="dream-veil" aria-hidden="true"></div>
     <div class="film-grain" aria-hidden="true"></div>
+    <div class="signal-noise" id="signalNoise" aria-hidden="true"></div>
   </main>
   <noscript><p class="noscript">请启用 JavaScript 以观看开场动画。</p></noscript>
 <script>
@@ -1342,6 +1358,70 @@
   panel.classList.add('vortex-awaiting');
   content.hidden = true;
   content.inert = true;
+})();
+
+// Sparse signal damage, isolated from scene transforms and the slow vortex.
+(() => {
+  'use strict';
+  const film = document.getElementById('film');
+  const noise = document.getElementById('signalNoise');
+  if (!film || !noise) return;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const gate = document.getElementById('styleVortex');
+  const pause = document.getElementById('vortexMotion');
+  let nextTimer, endTimer;
+
+  film.querySelectorAll('.touch-copy,.intro-whisper,.english-line,.dream-heading,.vortex-heading>.gothic').forEach(title => {
+    const fragment = document.createElement('span');
+    fragment.className = 'signal-fragment';
+    fragment.setAttribute('aria-hidden', 'true');
+    fragment.textContent = title.textContent;
+    title.append(fragment);
+  });
+
+  function isQuiet() {
+    const pausedVortex = film.dataset.scene === 'interior'
+      && !document.getElementById('panel-style').hidden && !gate.hidden
+      && pause.getAttribute('aria-pressed') === 'true';
+    return document.hidden || reduce.matches || film.classList.contains('motion-off') || pausedVortex;
+  }
+  function clearPulse() {
+    clearTimeout(endTimer);
+    film.classList.remove('signal-active');
+  }
+  function schedule(delay = 9500 + Math.random() * 5500) {
+    clearTimeout(nextTimer);
+    if (!isQuiet()) nextTimer = setTimeout(pulse, delay);
+  }
+  function pulse() {
+    if (isQuiet()) return;
+    // Leave the original entrance, focus reveal and quotation flights unbroken.
+    const busy = film.classList.contains('is-entering') || film.classList.contains('is-returning')
+      || (film.dataset.scene === 'intro' && document.getElementById('intro').classList.contains('is-focusing'))
+      || film.querySelector('.vortex-quote.is-flying') || (!gate.hidden && gate.classList.contains('vortex-complete'));
+    if (busy) { schedule(); return; }
+    noise.style.setProperty('--signal-y', `${24 + Math.random() * 52}%`);
+    film.classList.add('signal-active');
+    endTimer = setTimeout(clearPulse, 760);
+    schedule();
+  }
+  function refresh(delay = 2000) {
+    clearTimeout(nextTimer);
+    clearPulse();
+    film.classList.toggle('signal-quiet', isQuiet());
+    schedule(delay);
+  }
+  new MutationObserver(() => refresh(film.dataset.scene === 'cover' ? 3700 : 2200))
+    .observe(film, {attributes:true, attributeFilter:['data-scene']});
+  new MutationObserver(() => refresh(5000))
+    .observe(pause, {attributes:true, attributeFilter:['aria-pressed']});
+  new MutationObserver(() => refresh(2600))
+    .observe(gate, {attributes:true, attributeFilter:['hidden']});
+  document.addEventListener('dream:chapterchange', () => refresh(2100));
+  document.addEventListener('dream:motionchange', () => refresh(3500));
+  document.addEventListener('visibilitychange', () => refresh(5500));
+  reduce.addEventListener('change', () => refresh(3500));
+  refresh(3800);
 })();
 
 </script>
